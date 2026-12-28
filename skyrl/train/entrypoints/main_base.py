@@ -275,6 +275,14 @@ class BasePPOExp:
                 PolicyWorker,
                 RefWorker,
             )
+        elif self.cfg.trainer.strategy == "torchtitan":
+            from skyrl.backends.skyrl_train.workers.torchtitan.torchtitan_worker import (
+                PolicyWorker,
+                RefWorker,
+            )
+
+            # validate_cfg rejects a critic for this backend.
+            CriticWorker = None
         else:
             raise ValueError(f"Unknown strategy type: {self.cfg.trainer.strategy}")
 

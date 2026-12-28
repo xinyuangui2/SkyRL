@@ -63,6 +63,7 @@ When working on these areas, read the corresponding doc first:
 | Tinker API server | `.agents/docs/tinker.md` |
 | Megatron backend | `.agents/docs/backends/megatron.md` |
 | FSDP backend | `.agents/docs/backends/fsdp.md` |
+| TorchTitan backend | `.agents/docs/backends/torchtitan.md` |
 | JAX/TPU backend | `.agents/docs/backends/jax.md` |
 | Weight sync | `.agents/docs/weight_sync.md` |
 | Bumping any pinned dependency (e.g. transformer-engine) -- required test matrix | `.agents/docs/dependency_bumps.md` |
