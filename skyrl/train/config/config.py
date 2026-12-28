@@ -297,6 +297,29 @@ class FSDPConfig(BaseConfig):
 
 
 # ---------------------------------------------------------------------------
+# TorchTitan
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class TorchTitanConfig(BaseConfig):
+    """TorchTitan backend configuration, used when ``trainer.strategy="torchtitan"``.
+
+    TorchTitan has no loader that infers an architecture from a HuggingFace config, so the model family
+    and flavor are named here. ``model.path`` supplies the weights and the tokenizer.
+    """
+
+    model_name: str = "qwen3"
+    """TorchTitan model family: a module under ``torchtitan.models`` that exposes ``build_model_config``."""
+    flavor: Optional[str] = None
+    """TorchTitan model flavor within ``model_name`` (e.g. ``"0.6B"``), which must match ``model.path``. Required."""
+    attn_backend: str = "varlen"
+    """TorchTitan attention backend. ``"varlen"`` runs FlashAttention over the packed microbatch."""
+    max_context_length: Optional[int] = None
+    """Longest sequence the model is built for. ``None`` uses the flavor's maximum."""
+
+
+# ---------------------------------------------------------------------------
 # Megatron
 # ---------------------------------------------------------------------------
 
@@ -1072,6 +1095,8 @@ class PolicyConfig(BaseConfig):
     torch_profiler_config: TorchProfilerConfig = field(default_factory=TorchProfilerConfig)
     """``torch.profiler`` config for policy training steps."""
     megatron_config: MegatronConfig = field(default_factory=MegatronConfig)
+    torchtitan_config: TorchTitanConfig = field(default_factory=TorchTitanConfig)
+    """TorchTitan configuration, applicable when ``trainer.strategy="torchtitan"``."""
     model_config_kwargs: dict = field(default_factory=dict)
     """Pass-through kwargs for the HuggingFace model config (FSDP backends).
     For Megatron, use ``policy.megatron_config.transformer_config_kwargs`` instead."""
@@ -1128,6 +1153,8 @@ class RefConfig(BaseConfig):
     fsdp_config: FSDPConfig = field(default_factory=FSDPConfig)
     """FSDP configuration, applicable when ``trainer.strategy="fsdp"``."""
     megatron_config: MegatronConfig = field(default_factory=MegatronConfig)
+    torchtitan_config: TorchTitanConfig = field(default_factory=TorchTitanConfig)
+    """TorchTitan configuration, applicable when ``trainer.strategy="torchtitan"``."""
     model_config_kwargs: dict = field(default_factory=dict)
     language_model_only: bool = False
     """When True, skip vision encoder initialization for multimodal models (e.g. Qwen3.5).
@@ -1995,8 +2022,9 @@ class TrainerConfig(BaseConfig):
     addresses."""
     sequence_parallel_backend: str = "ulysses"
     strategy: str = "fsdp"
-    """Training backend: either ``"fsdp"`` or ``"megatron"``.
-    ``"fsdp"`` uses PyTorch's composable ``fully_shard`` API (formerly known as FSDP2)."""
+    """Training backend: ``"fsdp"``, ``"megatron"`` or ``"torchtitan"``.
+    ``"fsdp"`` uses PyTorch's composable ``fully_shard`` API (formerly known as FSDP2).
+    ``"torchtitan"`` trains a TorchTitan model definition, sharded by TorchTitan with the same API."""
     policy: PolicyConfig = field(default_factory=PolicyConfig)
     ref: RefConfig = field(default_factory=RefConfig)
     critic: CriticConfig = field(default_factory=CriticConfig)

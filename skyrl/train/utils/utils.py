@@ -235,6 +235,47 @@ def validate_batch_sizes(cfg: SkyRLTrainConfig):
     )
 
 
+def validate_torchtitan_cfg(cfg: SkyRLTrainConfig):
+    """Reject the options the TorchTitan backend does not implement."""
+    from skyrl.train.utils.trainer_utils import ResumeMode
+
+    trainer_cfg = cfg.trainer
+    use_ref_model = trainer_cfg.algorithm.use_kl_loss or trainer_cfg.algorithm.use_kl_in_reward
+    worker_cfgs = {"policy": trainer_cfg.policy}
+    if use_ref_model:
+        worker_cfgs["ref"] = trainer_cfg.ref
+    for role, worker_cfg in worker_cfgs.items():
+        if worker_cfg.torchtitan_config.flavor is None:
+            raise ValueError(
+                f"trainer.{role}.torchtitan_config.flavor is required with trainer.strategy='torchtitan' "
+                f"(e.g. '0.6B' for Qwen/Qwen3-0.6B)."
+            )
+        if worker_cfg.sequence_parallel_size != 1:
+            raise ValueError(f"trainer.{role}.sequence_parallel_size > 1 is not supported by the TorchTitan backend.")
+        if worker_cfg.model.lora.rank > 0:
+            raise ValueError(f"LoRA (trainer.{role}.model.lora.rank > 0) is not supported by the TorchTitan backend.")
+    if cfg.generator.inference_engine.backend != "vllm":
+        raise ValueError("The TorchTitan backend supports only generator.inference_engine.backend='vllm'.")
+    if trainer_cfg.critic.model.path is not None:
+        raise ValueError("A critic is not supported by the TorchTitan backend.")
+    if trainer_cfg.placement.colocate_all or (trainer_cfg.placement.colocate_policy_ref and use_ref_model):
+        raise ValueError(
+            "The TorchTitan backend does not offload models to CPU, so it requires "
+            "trainer.placement.colocate_all=false and trainer.placement.colocate_policy_ref=false."
+        )
+    if trainer_cfg.ckpt_interval > 0 or trainer_cfg.hf_save_interval > 0:
+        raise ValueError(
+            "The TorchTitan backend does not save checkpoints or HuggingFace exports. "
+            "Set trainer.ckpt_interval=-1 and trainer.hf_save_interval=-1."
+        )
+    if ResumeMode(trainer_cfg.resume_mode) != ResumeMode.NONE:
+        raise ValueError("The TorchTitan backend cannot resume from a checkpoint. Set trainer.resume_mode=none.")
+    if trainer_cfg.algorithm.enable_sample_support_replay:
+        raise ValueError("trainer.algorithm.enable_sample_support_replay is not supported by the TorchTitan backend.")
+    if trainer_cfg.policy.inference_only_init:
+        raise ValueError("trainer.policy.inference_only_init is not supported by the TorchTitan backend.")
+
+
 def validate_megatron_cfg(cfg: SkyRLTrainConfig):
     # not yet supported + tested features
     ie_cfg = cfg.generator.inference_engine
@@ -867,6 +908,8 @@ def validate_generator_cfg(cfg: SkyRLTrainConfig):
 
     if cfg.trainer.strategy == "megatron":
         validate_megatron_cfg(cfg)
+    elif cfg.trainer.strategy == "torchtitan":
+        validate_torchtitan_cfg(cfg)
     validate_optimizer_offload_to_disk_cfg(cfg)
     if cfg.generator.use_conversation_multi_turn:
         if (

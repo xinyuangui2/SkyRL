@@ -2298,3 +2298,53 @@ def test_runtime_environment_has_no_nvfp4_env_without_expert_nvfp4(monkeypatch):
     cfg = _make_validated_test_config()
     cfg.trainer.strategy = "megatron"
     assert _nvfp4_env(prepare_runtime_environment(cfg)) == {}
+
+
+def _make_torchtitan_test_config():
+    """Return a config the TorchTitan backend accepts."""
+    cfg = _make_validated_test_config()
+    cfg.trainer.strategy = "torchtitan"
+    cfg.trainer.policy.torchtitan_config.flavor = "0.6B"
+    # No reference model, so only the policy needs a flavor.
+    cfg.trainer.algorithm.use_kl_loss = False
+    cfg.trainer.placement.colocate_all = False
+    cfg.trainer.placement.colocate_policy_ref = False
+    cfg.trainer.ckpt_interval = -1
+    cfg.trainer.hf_save_interval = -1
+    cfg.trainer.resume_mode = "none"
+    return cfg
+
+
+def test_torchtitan_config_is_accepted():
+    train_utils.validate_torchtitan_cfg(_make_torchtitan_test_config())
+
+
+@pytest.mark.parametrize(
+    "path, value, match",
+    [
+        ("trainer.policy.torchtitan_config.flavor", None, "torchtitan_config.flavor is required"),
+        ("trainer.policy.model.lora.rank", 8, "LoRA"),
+        ("trainer.policy.sequence_parallel_size", 2, "sequence_parallel_size"),
+        ("trainer.critic.model.path", "Qwen/Qwen3-0.6B", "A critic is not supported"),
+        ("trainer.placement.colocate_all", True, "colocate_all=false"),
+        ("trainer.ckpt_interval", 10, "does not save checkpoints"),
+        ("trainer.hf_save_interval", 10, "does not save checkpoints"),
+        ("trainer.resume_mode", "latest", "cannot resume"),
+        ("trainer.algorithm.enable_sample_support_replay", True, "enable_sample_support_replay"),
+    ],
+)
+def test_torchtitan_rejects_unsupported_options(path, value, match):
+    cfg = _make_torchtitan_test_config()
+    parent_path, _, leaf = path.rpartition(".")
+    setattr(_get_nested_attr(cfg, parent_path), leaf, value)
+
+    with pytest.raises(ValueError, match=match):
+        train_utils.validate_torchtitan_cfg(cfg)
+
+
+def test_torchtitan_ref_model_needs_its_own_flavor():
+    cfg = _make_torchtitan_test_config()
+    cfg.trainer.algorithm.use_kl_loss = True
+
+    with pytest.raises(ValueError, match="trainer.ref.torchtitan_config.flavor is required"):
+        train_utils.validate_torchtitan_cfg(cfg)
