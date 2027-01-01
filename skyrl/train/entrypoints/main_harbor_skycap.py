@@ -129,14 +129,6 @@ class HarborSkycapExp(HarborExp):
             train_paths=cfg.skycap.train_paths,
             records=self.records,
             include_images=cfg.skycap.include_images,
-            check_first_batch=cfg.skycap.check_first_batch,
-            # The fully-async trainer generates a batch one group per call. The synchronous one generates it in one
-            # call, which may be smaller when the batch is trimmed to split evenly across data-parallel ranks.
-            first_batch_size=(
-                cfg.trainer.train_batch_size * cfg.generator.n_samples_per_prompt
-                if cfg.trainer.fully_async.enabled
-                else None
-            ),
         )
         return self.generator
 
